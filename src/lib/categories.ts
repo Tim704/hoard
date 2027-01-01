@@ -137,7 +137,7 @@ export const CATEGORIES: Record<CategorySlug, CategoryConfig> = {
     dbCategory: 'MUSIC',
     fkField: 'musicAlbumId',
     prismaModel: 'musicAlbum',
-    source: 'Last.fm',
+    source: 'Deezer',
     icon: 'Disc3',
     accent: 'text-fuchsia-400',
     blurb: 'Records you mean to listen to fully.',

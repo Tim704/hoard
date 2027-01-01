@@ -9,6 +9,7 @@ describe('allowedImageUrl', () => {
     'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx1-x.png',
     'https://images.igdb.com/igdb/image/upload/t_cover_big/co1.jpg',
     'https://lastfm.freetls.fastly.net/i/u/300x300/a.png',
+    'https://cdn-images.dzcdn.net/images/cover/aa/1000x1000-000000-80-0-0.jpg',
     'https://archive.org/download/olcovers697/olcovers697-L.zip/6979861-L.jpg',
     'https://ia801505.us.archive.org/view_archive.php?archive=/8/items/x.zip&file=1-L.jpg',
     'https://IMAGE.TMDB.ORG/t/p/w500/abc.jpg',

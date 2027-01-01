@@ -15,7 +15,7 @@ import type { TvSeasonData } from './tmdb';
 import { searchAnime, searchManga } from './anilist';
 import { searchBooks } from './books';
 import { searchGames } from './igdb';
-import { searchAlbums } from './music';
+import { searchAlbums } from './deezer';
 
 /** Run the search for a single category slug, returning a normalized response. */
 export async function searchProvider(

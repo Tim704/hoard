@@ -9,14 +9,14 @@
 //    books         the first author's best-known works (OpenLibrary)
 //    anime / manga the main studio and first-billed staff (AniList)
 //    games         the developer's other games (IGDB involved_companies)
-//    music         the artist's top albums (Last.fm)
+//    music         the artist's albums (Deezer)
 // ───────────────────────────────────────────────────────────────────────────
 
 import { fetchAniListPeople } from '@/lib/apis/anilist';
 import { fetchAuthorWorks } from '@/lib/apis/books';
 import { isLookupSkipped } from '@/lib/apis/details';
 import { fetchDeveloperGames, igdbConfigured } from '@/lib/apis/igdb';
-import { fetchArtistTopAlbums, lastfmConfigured } from '@/lib/apis/music';
+import { fetchArtistAlbums } from '@/lib/apis/deezer';
 import { fetchPersonCredits, mapCombinedCredits, tmdbConfigured } from '@/lib/apis/tmdb';
 import type { CategorySlug } from '@/lib/categories';
 import { pickPeople, type MoreByAnswer, type MoreByGroup } from '@/lib/more-by';
@@ -70,10 +70,9 @@ async function lookup(slug: CategorySlug, src: MoreBySource): Promise<MoreByAnsw
       return { status: 'ok', groups: [{ label: `More from ${found.developer}`, items: found.games.map((result) => ({ slug: 'games', result })) }] };
     }
     case 'music': {
-      if (!lastfmConfigured()) return message("Last.fm isn't configured on this server, so albums can't be looked up.");
       const artist = src.artist?.trim();
       if (!artist) return message('No artist is stored for this album.');
-      return { status: 'ok', groups: [{ label: `More by ${artist}`, items: (await fetchArtistTopAlbums(artist)).map((result) => ({ slug: 'music', result })) }] };
+      return { status: 'ok', groups: [{ label: `More by ${artist}`, items: (await fetchArtistAlbums(artist)).map((result) => ({ slug: 'music', result })) }] };
     }
   }
 }

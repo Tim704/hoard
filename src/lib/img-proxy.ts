@@ -11,13 +11,14 @@
 //  hops too — every hop is checked again by the route.
 // ───────────────────────────────────────────────────────────────────────────
 
-/** Hosts whose images the mappers store (TMDB, Open Library, AniList, IGDB, Last.fm). */
+/** Hosts whose images the mappers store (TMDB, Open Library, AniList, IGDB, Last.fm, Deezer). */
 export const IMAGE_HOSTS: ReadonlySet<string> = new Set([
   'image.tmdb.org',
   'covers.openlibrary.org',
   's4.anilist.co',
   'images.igdb.com',
   'lastfm.freetls.fastly.net',
+  'cdn-images.dzcdn.net', // Deezer album covers
   // Open Library's cover redirects (see above). Deliberately the whole hosts:
   // their cover paths (/download/olcovers…, /view_archive.php?…) vary, and the
   // risk is bounded — only raster images under 5 MB pass, for signed-in users,

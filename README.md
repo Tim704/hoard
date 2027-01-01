@@ -15,7 +15,7 @@ A short tour; [`FEATURES.md`](FEATURES.md) describes everything in detail.
 
 - **Seven media domains**, each with its own catalogue, search source and details:
   📖 Books (OpenLibrary), 🎬 Movies and 📺 TV (TMDB), ✨ Anime and 📚 Manga (AniList),
-  🎮 Games (IGDB) and 💿 Albums (Last.fm). Wording follows the medium (*Unread / Reading /
+  🎮 Games (IGDB) and 💿 Albums (Deezer). Wording follows the medium (*Unread / Reading /
   Read*, *Unplayed / Playing / Beaten*…), across six statuses: Planned, Ongoing,
   Completed, Paused, Retired and Dropped.
 - **Ranking is the heart of it:** scores from 0.0 to 10.0 (shown out of 10, as stars or
@@ -249,7 +249,7 @@ each job at its time in the server's `TZ`:
 
 The times live in [`src/lib/jobs/times.ts`](src/lib/jobs/times.ts). A job whose key is
 missing does nothing (`steam` without `STEAM_API_KEY`, `lastfm` without `LASTFM_API_KEY`)
-or skips that provider (`metadata` and `new-seasons` without TMDB, IGDB or Last.fm keys),
+or skips that provider (`metadata` and `new-seasons` without TMDB or IGDB keys),
 and records a normal run. Users can sync their own Steam, Last.fm and AniList accounts
 at any time from Settings → Accounts.
 
@@ -358,7 +358,7 @@ the app keeps working.
 | ----------- | -------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | **TMDB**    | `TMDB_API_KEY`                         | Movies and TV: search, details, seasons, Letterboxd and Trakt matching                  | <https://www.themoviedb.org/settings/api> (API Key v3 auth) |
 | **IGDB**    | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | Games: search, details, time to beat, Steam matching                                    | A Twitch app: <https://dev.twitch.tv/console/apps>          |
-| **Last.fm** | `LASTFM_API_KEY`                       | Albums: search and details, "Mark as Listened?" suggestions                             | <https://www.last.fm/api/account/create>                    |
+| **Last.fm** | `LASTFM_API_KEY`                       | Optional: Last.fm accounts and "Mark as Listened?" suggestions (album search uses Deezer, no key) | <https://www.last.fm/api/account/create>                    |
 
 Without one of these, that section's search reports that it isn't configured and its
 nightly lookups are skipped. **No key required:** anime and manga use the

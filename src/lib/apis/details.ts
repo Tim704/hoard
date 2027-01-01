@@ -14,7 +14,7 @@ import type { CategorySlug } from '@/lib/categories';
 import { fetchAniListDetails } from './anilist';
 import { fetchBookDetails } from './books';
 import { fetchGameDetails, igdbConfigured } from './igdb';
-import { fetchAlbumDetails, lastfmConfigured } from './music';
+import { fetchAlbumDetails } from './deezer';
 import { fetchMovieDetails, fetchTvDetails, tmdbConfigured, type TvSeasonData } from './tmdb';
 
 /**
@@ -46,11 +46,10 @@ export function detailsConfigured(slug: CategorySlug): boolean {
     case 'games':
       return igdbConfigured();
     case 'music':
-      return lastfmConfigured();
     case 'books':
     case 'anime':
     case 'manga':
-      return true; // OpenLibrary and AniList need no key
+      return true; // Deezer, OpenLibrary and AniList need no key
   }
 }
 
@@ -108,10 +107,10 @@ export async function fetchDetailPatch(
       return d ? compact({ ...d }) : null;
     }
     case 'music': {
-      // Last.fm is looked up by artist + album name (from the stored row or
-      // the search hit), so it only adds genres and a missing track count —
-      // never the display core.
-      const d = await fetchAlbumDetails(src.artist ?? null, src.title);
+      // Deezer is looked up by its id, or by artist + album name for rows
+      // that came from Last.fm. It only adds genres and a missing track
+      // count — never the display core.
+      const d = await fetchAlbumDetails(src.externalId, src.artist ?? null, src.title);
       if (!d) return null;
       return compact({ genres: d.genres, trackCount: src.trackCount ? null : d.trackCount });
     }

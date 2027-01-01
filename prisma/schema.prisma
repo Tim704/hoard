@@ -291,7 +291,7 @@ model VideoGame {
 
 model MusicAlbum {
   id          String   @id @default(cuid())
-  externalId  String   @unique // MusicBrainz id or "artist::album" from Last.fm
+  externalId  String   @unique // "deezer:<id>"; older rows: MusicBrainz id or "artist::album" from Last.fm
   title       String
   imageUrl    String?
   description String?
