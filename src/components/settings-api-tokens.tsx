@@ -2,8 +2,9 @@
 
 // ───────────────────────────────────────────────────────────────────────────
 //  Settings → API tokens (spec 8.7): name a token, see it once, copy it;
-//  the list shows name, created and last used, with Revoke. The API is
-//  read-only and documented in docs/API.md.
+//  the list shows name, created and last used, with Revoke. A token reads
+//  only, unless "May add titles" is ticked when it is created (the list says
+//  which ones may). The API is documented in docs/API.md.
 // ───────────────────────────────────────────────────────────────────────────
 
 import { useState, useTransition } from 'react';
@@ -24,17 +25,19 @@ const DOCS_URL = 'https://github.com/Tim704/hoard/blob/main/docs/API.md';
 export function SettingsApiTokens({ tokens }: { tokens: ApiTokenRow[] }) {
   const router = useRouter();
   const [name, setName] = useState('');
-  const [fresh, setFresh] = useState<{ name: string; token: string } | null>(null);
+  const [canWrite, setCanWrite] = useState(false);
+  const [fresh, setFresh] = useState<{ name: string; token: string; canWrite: boolean } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const full = tokens.length >= MAX_TOKENS;
 
   function create() {
     startTransition(async () => {
-      const res = await settle(createApiToken(name));
+      const res = await settle(createApiToken(name, canWrite));
       if (res.ok && res.token) {
-        setFresh({ name: name.trim(), token: res.token });
+        setFresh({ name: name.trim(), token: res.token, canWrite });
         setName('');
+        setCanWrite(false);
         router.refresh();
       } else {
         toast.error(res.error ?? 'Could not create the token.');
@@ -69,7 +72,8 @@ export function SettingsApiTokens({ tokens }: { tokens: ApiTokenRow[] }) {
       <CardHeader>
         <CardTitle className="text-base">API tokens</CardTitle>
         <CardDescription>
-          Read your library from scripts and other apps with a token: library, tiers, Up next and stats, read-only.{' '}
+          Read your library from scripts and other apps with a token: library, tiers, Up next and stats. A token is read-only
+          unless you let it add titles.{' '}
           <a href={DOCS_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
             How to use the API
           </a>
@@ -80,7 +84,9 @@ export function SettingsApiTokens({ tokens }: { tokens: ApiTokenRow[] }) {
         {fresh && (
           <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3" role="status">
             <p className="text-sm font-medium">Your new token “{fresh.name}”</p>
-            <p className="text-xs text-muted-foreground">Copy it now: it is shown only once. Anyone with it can read your library.</p>
+            <p className="text-xs text-muted-foreground">
+              Copy it now: it is shown only once. Anyone with it can read your library{fresh.canWrite ? ' and add titles to it' : ''}.
+            </p>
             <div className="flex gap-2">
               <Input
                 readOnly
@@ -111,7 +117,7 @@ export function SettingsApiTokens({ tokens }: { tokens: ApiTokenRow[] }) {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{t.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      Created {t.created} · {t.lastUsed ? `last used ${t.lastUsed}` : 'never used'}
+                      Created {t.created} · {t.lastUsed ? `last used ${t.lastUsed}` : 'never used'} · {t.canWrite ? 'may add titles' : 'read-only'}
                     </p>
                   </div>
                 </div>
@@ -151,6 +157,16 @@ export function SettingsApiTokens({ tokens }: { tokens: ApiTokenRow[] }) {
             onChange={(e) => setName(e.target.value)}
             className="min-w-0 flex-1 text-base sm:text-sm"
           />
+          <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={canWrite}
+              disabled={full}
+              onChange={(e) => setCanWrite(e.target.checked)}
+              className="h-4 w-4 accent-primary"
+            />
+            May add titles
+          </label>
           <Button type="submit" size="sm" className="h-10 shrink-0 sm:h-9" disabled={isPending || full || !name.trim()}>
             {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" aria-hidden />}
             Create token

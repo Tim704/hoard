@@ -17,8 +17,10 @@
 //    per-token limit and 256-bit tokens still stand);
 //  - lastUsedAt is updated at most once a minute (a conditional update, so
 //    parallel requests don't all write);
-//  - the handler only ever sees the token owner's id (G2), and answers JSON
-//    with `Cache-Control: no-store`.
+//  - the handler only ever sees the token owner's id (G2) and whether the
+//    token may add titles (`canWrite`, false unless the stored flag is exactly
+//    true; write routes answer 403 through `forbidWrite` without it), and
+//    answers JSON with `Cache-Control: no-store`.
 // ───────────────────────────────────────────────────────────────────────────
 
 import { prisma } from '@/lib/prisma';
@@ -56,7 +58,19 @@ function tooManyFailures(rate: Extract<RateDecision, { ok: false }>): Response {
   });
 }
 
-export type ApiHandler = (userId: string) => Promise<Response>;
+/** What a handler learns about the token besides its owner. */
+export interface ApiTokenInfo {
+  /** True only for a token created with "May add titles". */
+  canWrite: boolean;
+}
+
+export type ApiHandler = (userId: string, token: ApiTokenInfo) => Promise<Response>;
+
+/** The 403 of a write route for a read-only token, or null when the token may write. */
+export function forbidWrite(token: ApiTokenInfo): Response | null {
+  if (token.canWrite === true) return null;
+  return apiError(403, 'forbidden', 'This token may not add titles. Create one with "May add titles" in Settings → Data → API tokens.');
+}
 
 export async function apiRoute(req: Request, handler: ApiHandler): Promise<Response> {
   const failKey = `api-fail:${clientIp(req.headers)}`;
@@ -72,11 +86,11 @@ export async function apiRoute(req: Request, handler: ApiHandler): Promise<Respo
   if (bearer.kind === 'missing') return fail('Send an API token as "Authorization: Bearer hoard_…".', false);
   if (bearer.kind === 'malformed') return fail('That is not a Hoard API token.', true);
 
-  let token: { id: string; userId: string; lastUsedAt: Date | null } | null;
+  let token: { id: string; userId: string; lastUsedAt: Date | null; canWrite: boolean } | null;
   try {
     token = await prisma.apiToken.findUnique({
       where: { tokenHash: hashToken(bearer.token) },
-      select: { id: true, userId: true, lastUsedAt: true },
+      select: { id: true, userId: true, lastUsedAt: true, canWrite: true },
     });
   } catch (err) {
     console.error('[api] token lookup failed:', err);
@@ -111,7 +125,7 @@ export async function apiRoute(req: Request, handler: ApiHandler): Promise<Respo
   }
 
   try {
-    const res = await handler(token.userId);
+    const res = await handler(token.userId, { canWrite: token.canWrite === true });
     for (const [k, v] of Object.entries(limitHeaders)) res.headers.set(k, v);
     return res;
   } catch (err) {

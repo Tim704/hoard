@@ -44,8 +44,8 @@ A short tour; [`FEATURES.md`](FEATURES.md) describes everything in detail.
 - **Lists and sharing:** custom lists shared with other users, reference checklists (top
   250 films and more), saved views, read-only share links, and opt-in compare, watch
   together and an activity feed between users of the same Hoard.
-- **Your data:** CSV, full JSON and Markdown (Obsidian) exports, a read-only token API
-  ([`docs/API.md`](docs/API.md)), Steam / AniList / ListenBrainz / Last.fm accounts, nightly backups.
+- **Your data:** CSV, full JSON and Markdown (Obsidian) exports, a token API, read-only unless a token is
+  allowed to add titles ([`docs/API.md`](docs/API.md)), Steam / AniList / ListenBrainz / Last.fm accounts, nightly backups.
 - **Multi-user and private:** cookie sessions, bcrypt-hashed passwords; everyone's hoard
   is their own unless they opt in to sharing. Installable as an app on phones.
 

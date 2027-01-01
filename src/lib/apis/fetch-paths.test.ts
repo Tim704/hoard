@@ -12,7 +12,7 @@ import lastfmInfo from './__fixtures__/lastfm-album-getinfo.json';
 import { fetchAniListDetails } from './anilist';
 import { fetchGameDetails } from './igdb';
 import { fetchAlbumDetails, mapAlbumInfo } from './music';
-import { fetchAlbumDetails as fetchDeezerDetails, fetchArtistAlbums, searchAlbums } from './deezer';
+import { fetchAlbum, fetchAlbumDetails as fetchDeezerDetails, fetchArtistAlbums, searchAlbums } from './deezer';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -145,6 +145,28 @@ describe('Deezer albums', () => {
     await expect(searchAlbums('x')).rejects.toThrow(/\(503\)/);
     vi.stubGlobal('fetch', vi.fn(async () => json({ error: { type: 'Exception', message: 'Quota limit exceeded', code: 4 } })));
     await expect(searchAlbums('x')).rejects.toThrow(/Quota/);
+  });
+
+  it('fetches one album by its deezer:<id> as an add-ready result; anything else never reaches Deezer', async () => {
+    const fetchMock = vi.fn(async (_url: string) => json({ ...blonde, release_date: '2016-08-20' }));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await fetchAlbum('deezer:344137457')).toMatchObject({
+      externalId: 'deezer:344137457',
+      title: 'Blonde',
+      imageUrl: blonde.cover_xl,
+      subtitle: 'Frank Ocean',
+      year: 2016,
+      fields: { externalId: 'deezer:344137457', artist: 'Frank Ocean', trackCount: 17 },
+    });
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['https://api.deezer.com/album/344137457']);
+    for (const id of ['344137457', 'deezer:', 'deezer:1/../2', 'deezer:1?x', 'deezer:1 ', 'manual:x', 'Frank Ocean::Blonde']) {
+      expect(await fetchAlbum(id), id).toBeNull();
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: { type: 'DataException', message: 'no data', code: 800 } })));
+    expect(await fetchAlbum('deezer:1')).toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async () => json({}, 503)));
+    await expect(fetchAlbum('deezer:1')).rejects.toThrow(/\(503\)/);
   });
 
   it('looks details up by the Deezer id; null when Deezer has no such album', async () => {

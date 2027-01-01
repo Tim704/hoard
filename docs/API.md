@@ -1,8 +1,10 @@
 # Hoard public API
 
-A small, read-only JSON API over your own library: titles, tier lists, Up next and
-stats. It is meant for scripts, dashboards and home automation. Everything it returns
-belongs to the token's owner; no other user's data is reachable through it.
+A small JSON API over your own library: titles, tier lists, Up next and stats. It is
+meant for scripts, dashboards and home automation. It is read-only, with one exception:
+a token you explicitly allow can add a music album as completed
+(`POST /api/v1/library`). Everything it returns or changes belongs to the token's owner;
+no other user's data is reachable through it.
 
 Base URL: your Hoard address, for example `https://hoard.timhufnagel.org`. All paths
 below start with `/api/v1`.
@@ -10,7 +12,10 @@ below start with `/api/v1`.
 ## Authentication
 
 1. In Hoard, open **Settings → Data → API tokens**, give the token a name (up to 40 characters)
-   and choose **Create token**.
+   and choose **Create token**. Leave **May add titles** unticked for a read-only token;
+   tick it only for a token that should be able to add titles (see
+   [`POST /api/v1/library`](#post-apiv1library)). This can't be changed later: create a
+   new token instead.
 2. Copy the token straight away. It looks like `hoard_` followed by 43 letters, digits,
    `-` and `_`, and it is shown **only once**: Hoard keeps just its SHA-256 hash.
 3. Send it on every request:
@@ -22,10 +27,12 @@ below start with `/api/v1`.
 Cookies are ignored: being signed in to Hoard in a browser does not authorise API calls.
 You can have up to 10 tokens, and create at most 5 a minute (30 a day). **Revoke** deletes a token, and requests that use it get
 `401` from then on. The Settings list shows when each token was created and last used
-(updated at most once a minute).
+(updated at most once a minute), and whether it is read-only or may add titles.
 
 Treat a token like a password. It can read everything in your library, notes and diary
-included.
+included; one that may add titles can also put albums into your library and mark albums
+you already have as completed. It can never delete anything or change another title's
+score, notes or tags.
 
 ## Rate limit
 
@@ -53,11 +60,13 @@ Errors are JSON with a stable `code` and a readable `message`:
 
 | Status | `code`         | When                                                                                                                                                                                                |
 |--------|----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| 400    | `bad_request`  | `/library` only: an unknown `category` or `status`, a `limit` that isn't a whole number of at least 1, or a cursor Hoard didn't issue.                                                              |
+| 400    | `bad_request`  | `GET /library`: an unknown `category` or `status`, a `limit` that isn't a whole number of at least 1, or a cursor Hoard didn't issue. `/search` and `POST /library`: a missing or unsupported value (the message says which). |
 | 401    | `unauthorized` | No `Authorization: Bearer` header, a malformed token, or an unknown or revoked one. The response has `WWW-Authenticate: Bearer realm="hoard"` (with `error="invalid_token"` when a token was sent). |
-| 404    | `not_found`    | The title isn't in your library (`/activity`), or the category doesn't exist (`/tiers`, `/queue`).                                                                                                  |
+| 403    | `forbidden`    | `POST /library` with a read-only token (one created without **May add titles**).                                                                                                                    |
+| 404    | `not_found`    | The title isn't in your library (`/activity`), the category doesn't exist (`/tiers`, `/queue`), or the music provider has no album with that `externalId` (`POST /library`).                        |
 | 429    | `rate_limited` | More than 60 requests in a minute on the token, or too many failed sign-ins from your address. See `Retry-After`.                                                                                   |
 | 500    | `internal`     | Something broke on the server. Try again later.                                                                                                                                                     |
+| 502    | `upstream_error` | `/search` and `POST /library`: the music provider (Deezer) could not be reached. Nothing was added. Try again later.                                                                              |
 
 Responses are never cached (`Cache-Control: no-store`).
 
@@ -110,8 +119,8 @@ Responses are never cached (`Cache-Control: no-store`).
 `progress` counts pages, chapters, episodes or tracks done (`null` when not tracked).
 `media.externalId` is the provider's id: TMDB for movies and TV, MyAnimeList (or
 `al-<AniList id>`) for anime and manga, an OpenLibrary key for books, IGDB for games,
-a MusicBrainz id or `artist::album` for music, and `manual:…` for titles you entered by
-hand. The title variants (`titleEnglish`, `titleRomaji`, `titleNative`) are only filled
+`deezer:<id>` for music (a MusicBrainz id or `artist::album` on older rows), and
+`manual:…` for titles you entered by hand. The title variants (`titleEnglish`, `titleRomaji`, `titleNative`) are only filled
 for anime and manga.
 
 ## Endpoints
@@ -150,6 +159,76 @@ while :; do
   cursor=$(echo "$page" | jq -r '.nextCursor // empty')
   [ -z "$cursor" ] && break
 done
+```
+
+### `GET /api/v1/search`
+
+Find albums to add with `POST /api/v1/library`. Any token may search.
+
+| Query      | Meaning |
+|------------|---------|
+| `category` | Required. Only `music` for now; anything else is a `400`. |
+| `q`        | Required. The text to search for (album, artist or both), 1–200 characters. |
+
+```json
+{
+  "items": [
+    { "externalId": "deezer:344137457", "title": "Blonde", "artist": "Frank Ocean", "year": 2016, "imageUrl": "https://cdn-images.dzcdn.net/images/cover/…/1000x1000-000000-80-0-0.jpg" }
+  ]
+}
+```
+
+At most 10 albums, best match first; `items` is empty when nothing matches. `artist`,
+`year` and `imageUrl` can be `null`. If the provider (Deezer) can't be reached the answer
+is `502` with code `upstream_error`.
+
+```sh
+curl -s -H "Authorization: Bearer $HOARD_TOKEN" \
+  "https://hoard.timhufnagel.org/api/v1/search?category=music&q=frank%20ocean%20blonde"
+```
+
+### `POST /api/v1/library`
+
+Add an album to your library as completed. This is the API's only write, and it needs a
+token created with **May add titles**: any other token gets `403` with code `forbidden`,
+whatever the body.
+
+Send JSON (at most 4 KB):
+
+```json
+{ "category": "music", "externalId": "deezer:344137457", "status": "COMPLETED", "finishedAt": "2027-01-02T10:00:00.000Z" }
+```
+
+| Field        | Meaning |
+|--------------|---------|
+| `category`   | Required. Only `"music"` for now. |
+| `externalId` | Required. `deezer:` followed by digits, exactly as `/search` returns it. |
+| `status`     | Required. Only `"COMPLETED"` for now. |
+| `finishedAt` | Optional, default now. An ISO 8601 date and time with a zone (`2027-01-02T10:00:00.000Z`, `2027-01-02T11:00:00+01:00`), no more than 2 days in the past or 1 day in the future. |
+
+Unknown fields are ignored. Anything else wrong with the body is a `400` with code
+`bad_request`, checked before Hoard asks the provider anything.
+
+The answer is the title as an `Activity` (the object itself, exactly as in
+`GET /api/v1/library` items):
+
+- **`201 Created`**: the album was not in your library. Hoard fetched it from the provider
+  (title, artist, cover, year, genres, track count), exactly as adding it in the app does,
+  and added it as completed with `finishedAt`. As in the app, a title added as done gets
+  no diary entry.
+- **`200 OK`**: the album was already in your library; nothing is duplicated. If it was
+  not completed it is now, with `finishedAt` (and, as when you finish a title in the app,
+  a diary entry, dated to `finishedAt`'s day in your time zone). If it was already
+  completed it is returned unchanged, with the `finishedAt` it already had, so repeating a
+  request is safe.
+
+`404` (`not_found`) means the provider has no such album; `502` (`upstream_error`) means
+it could not be reached. In both cases nothing was added.
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $HOARD_TOKEN" -H "Content-Type: application/json" \
+  -d '{"category":"music","externalId":"deezer:344137457","status":"COMPLETED"}' \
+  https://hoard.timhufnagel.org/api/v1/library
 ```
 
 ### `GET /api/v1/activity/:id`
@@ -251,4 +330,6 @@ output) to a title or a Settings tab in the web app, these page URLs are stable:
 ## Stability
 
 The `v1` shapes only grow: new fields may appear, existing ones keep their names and
-meaning. Read-only by design; there are no write endpoints.
+meaning. Read-only by design, apart from `POST /api/v1/library`, which only tokens
+created with **May add titles** can use; tokens created before that option existed are
+read-only.

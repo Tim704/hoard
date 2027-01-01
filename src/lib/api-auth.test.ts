@@ -4,7 +4,7 @@ const findUnique = vi.fn();
 const updateMany = vi.fn(async () => ({ count: 1 }));
 vi.mock('@/lib/prisma', () => ({ prisma: { apiToken: { findUnique: (...a: unknown[]) => findUnique(...a), updateMany: (...a: unknown[]) => updateMany(...(a as [])) } } }));
 
-const { apiJson, apiRoute, clientIp } = await import('@/lib/api-auth');
+const { apiJson, apiRoute, clientIp, forbidWrite } = await import('@/lib/api-auth');
 const { generateToken, hashToken } = await import('@/lib/api-tokens');
 
 const token = generateToken(Buffer.alloc(32, 3));
@@ -54,6 +54,25 @@ describe('apiRoute', () => {
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0);
     expect(await limited.json()).toMatchObject({ error: { code: 'rate_limited' } });
+  });
+
+  it('tells the handler whether the token may add titles: only a stored `true` counts', async () => {
+    const seen: boolean[] = [];
+    const statuses: number[] = [];
+    const flags: unknown[] = [true, false, undefined, null, 1, 'true'];
+    for (const [i, canWrite] of flags.entries()) {
+      findUnique.mockResolvedValueOnce({ id: `tok-write-flag-${i}`, userId: 'u', lastUsedAt: new Date(), canWrite });
+      const res = await apiRoute(req(`Bearer ${token}`), async (_userId, info) => {
+        seen.push(info.canWrite);
+        return forbidWrite(info) ?? apiJson({});
+      });
+      statuses.push(res.status);
+    }
+    expect(seen).toEqual([true, false, false, false, false, false]);
+    expect(statuses).toEqual([200, 403, 403, 403, 403, 403]);
+    expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ canWrite: true }) }));
+    const denied = forbidWrite({ canWrite: false })!;
+    expect(await denied.json()).toEqual({ error: { code: 'forbidden', message: expect.stringMatching(/may not add titles/) } });
   });
 
   it('turns a handler crash into a JSON 500', async () => {

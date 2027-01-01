@@ -816,14 +816,17 @@ model SavedView {
   @@index([userId])
 }
 
-// 8.7: a bearer token for the read-only public API (/api/v1/*). Only the
-// SHA-256 hash of the token is stored (src/lib/api-tokens.ts); the token
-// itself is shown once, when it is created. Revoking deletes the row.
+// 8.7: a bearer token for the public API (/api/v1/*). Only the SHA-256 hash
+// of the token is stored (src/lib/api-tokens.ts); the token itself is shown
+// once, when it is created. Revoking deletes the row. A token reads only,
+// unless it was created with "May add titles" (`canWrite`), which also
+// allows POST /api/v1/library.
 model ApiToken {
   id         String    @id @default(cuid())
   userId     String
   name       String
   tokenHash  String    @unique
+  canWrite   Boolean   @default(false)
   createdAt  DateTime  @default(now())
   lastUsedAt DateTime?
 

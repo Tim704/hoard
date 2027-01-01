@@ -51,6 +51,15 @@ export async function getApiLibraryPage(userId: string, q: LibraryQuery) {
   };
 }
 
+/** One title in the shape `/library` items have, or null when it isn't the user's. */
+export async function getApiLibraryItem(userId: string, id: string): Promise<ApiActivity | null> {
+  const row: any = await prisma.userMediaActivity.findFirst({
+    where: { id, userId },
+    include: { ...MEDIA_INCLUDE, franchise: FRANCHISE_REF } as any,
+  });
+  return row ? shape(row) : null;
+}
+
 /** One title with its diary and play sessions, or null when it isn't the user's. */
 export async function getApiActivity(userId: string, id: string) {
   const row: any = await prisma.userMediaActivity.findFirst({
@@ -78,13 +87,15 @@ export interface ApiTokenRow {
   /** Dates formatted in the user's time zone (rendered as is). */
   created: string;
   lastUsed: string | null;
+  /** Created with "May add titles". */
+  canWrite: boolean;
 }
 
 /** Settings → API tokens: name and dates only (never the hash). */
 export async function getApiTokens(userId: string, timeZone: string): Promise<ApiTokenRow[]> {
   const rows = await prisma.apiToken.findMany({
     where: { userId },
-    select: { id: true, name: true, createdAt: true, lastUsedAt: true },
+    select: { id: true, name: true, createdAt: true, lastUsedAt: true, canWrite: true },
     orderBy: { createdAt: 'asc' },
   });
   const day = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' });
@@ -94,5 +105,6 @@ export async function getApiTokens(userId: string, timeZone: string): Promise<Ap
     name: r.name,
     created: day.format(r.createdAt),
     lastUsed: r.lastUsedAt ? moment.format(r.lastUsedAt) : null,
+    canWrite: r.canWrite === true,
   }));
 }

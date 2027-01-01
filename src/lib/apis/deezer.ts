@@ -124,6 +124,21 @@ export async function searchAlbums(query: string): Promise<NormalizedResult[]> {
   return mapDeezerAlbums(json);
 }
 
+/** The externalId of an album found on Deezer: "deezer:<digits>". */
+export const DEEZER_ID_SHAPE = /^deezer:\d{1,20}$/;
+
+/**
+ * One album by its "deezer:<id>" externalId, as an add-ready result (the same
+ * shape a search hit has). Null for another kind of id or when Deezer has no
+ * such album; throws on failures.
+ */
+export async function fetchAlbum(externalId: string): Promise<NormalizedResult | null> {
+  if (typeof externalId !== 'string' || !DEEZER_ID_SHAPE.test(externalId)) return null;
+  const json = await deezerGet<DeezerAlbumJson>(`/album/${externalId.slice(ID_PREFIX.length)}`, 'album lookup');
+  if (json.error) return null;
+  return mapDeezerAlbum(json);
+}
+
 /**
  * An album's genres and track count: by its Deezer id when the row has one,
  * else by artist + album name (rows that came from Last.fm). Null when Deezer

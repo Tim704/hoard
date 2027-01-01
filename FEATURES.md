@@ -477,7 +477,7 @@ Settings → Data:
   front matter (status, score, tier, dates, tags, franchise, link) and your notes and
   reviews.
 
-Settings → Data → API tokens: a read-only JSON API over your library for scripts and dashboards.
+Settings → Data → API tokens: a JSON API over your library for scripts and dashboards, read-only unless a token is created with "May add titles" (it can then add a music album as completed).
 Up to 10 tokens, each shown once, 60 requests a minute. See [`docs/API.md`](docs/API.md).
 
 ## 21. Accounts and privacy
