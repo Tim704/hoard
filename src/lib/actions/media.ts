@@ -19,25 +19,22 @@ import {
   type DbCategory,
 } from '@/lib/categories';
 import { addMediaForUser, newManualExternalId } from '@/lib/library/add';
-import { seenSeasonCountNow, userToday } from '@/lib/library/seen-seasons';
-import { recordsSeenSeasons } from '@/lib/new-seasons';
 import {
   isManualId,
   manualResult,
   parseManualInput,
   type ManualInput,
 } from '@/lib/manual';
-import { normalizeRating } from '@/lib/rating';
 import { takeActionRate } from '@/lib/rate-limit';
 import { NormalizedResultSchema } from '@/lib/result-schema';
 import { requireUser } from '@/lib/session';
-import { searchProvider, enrichResult } from '@/lib/apis';
-import { appendQueueOrder, revalidateCategory } from '@/lib/actions/shared';
+import { searchProvider } from '@/lib/apis';
+import { revalidateCategory } from '@/lib/actions/shared';
 import { queueAniListPush } from '@/lib/anilist-sync-server';
-import { eventsForUpdate, recordEvent, recordEvents } from '@/lib/events';
+import { recordEvent, recordEvents } from '@/lib/events';
 import { validProgress } from '@/lib/progress';
 import { getPrefs } from '@/lib/data-prefs';
-import { applyDiaryForUpdate, touchesDiary, undoDiaryForRestore } from '@/lib/diary';
+import { undoDiaryForRestore } from '@/lib/diary';
 import {
   ActivityStateSchema,
   planStateRestore,
@@ -57,18 +54,9 @@ import type {
 } from '@/lib/types';
 import type { Status } from '@/lib/status';
 import { publicError } from '@/lib/action-error';
-
-/**
- * Settling runs after the write has committed: whatever it does, the save
- * already happened, so a failure is logged and never turned into `ok: false`.
- */
-async function settleSafely(settle: () => Promise<void>): Promise<void> {
-  try {
-    await settle();
-  } catch (err) {
-    console.error('[recommendations] settle failed:', err);
-  }
-}
+import { settleSafely } from '@/lib/settle-safely';
+import { addResultForUser } from '@/lib/library/add-result';
+import { updateActivityForUser } from '@/lib/library/update';
 
 /**
  * Search the external provider for a category, for a signed-in user within
@@ -120,21 +108,8 @@ export async function addToList(
   try {
     const user = await requireUser();
 
-    // Best-effort enrich the result with extra provider detail (runtime,
-    // episode counts, …) before persisting, so dashboard metrics have data.
-    const enriched = await enrichResult(slug, parsed.data as NormalizedResult);
-
-    const { activityId, existing, mediaId } = await addMediaForUser(user.id, slug, enriched.result, {
-      status,
-      metaFetchedAt: enriched.metaFetchedAt,
-      seasons: enriched.seasons,
-      trusted: enriched.trusted,
-    });
-
-    // 8.2: a new anime / manga goes to AniList (an existing one didn't change).
-    if (!existing) queueAniListPush(user.id, activityId, cat.dbCategory);
-    // A pick someone sent for this title is now in the library (never throws).
-    if (!existing) await settleSafely(() => settleRecommendationsForTitle(user.id, slug, mediaId));
+    // Enrich, write, then AniList and recommendations (src/lib/library/add-result.ts).
+    const { activityId, existing } = await addResultForUser(user.id, slug, parsed.data as NormalizedResult, status);
     revalidateCategory(slug);
     revalidatePath('/franchises');
     return { ok: true, activityId, existing };
@@ -234,80 +209,11 @@ export async function updateActivity(
   try {
     const user = await requireUser();
 
-    const activity = await prisma.userMediaActivity.findUnique({ where: { id } });
-    if (!activity || activity.userId !== user.id) {
-      return { ok: false, error: 'Not found.' };
-    }
-
-    // Build the patch from only the provided fields.
-    const patch: {
-      status?: Status;
-      rating?: number | null;
-      favorite?: boolean;
-      notes?: string;
-      finishedAt?: Date;
-      queueOrder?: number | null;
-      seenSeasonCount?: number | null;
-    } = {};
-
-    if (data.status !== undefined) patch.status = data.status;
-    if (data.rating !== undefined) {
-      if (typeof data.rating === 'number') {
-        const rating = normalizeRating(data.rating);
-        if (rating === null) return { ok: false, error: 'Score must be between 0 and 10.' };
-        patch.rating = rating;
-      } else {
-        patch.rating = null;
-      }
-    }
-    if (data.favorite !== undefined) patch.favorite = data.favorite;
-    if (data.notes !== undefined) patch.notes = data.notes;
-
-    // Stamp completion the first time an item is marked COMPLETED.
-    if (data.status === 'COMPLETED' && !activity.finishedAt) {
-      patch.finishedAt = new Date();
-    }
-
-    // Queue membership follows status: leaving PLANNED drops the position,
-    // entering PLANNED joins the end of the category's queue.
-    if (data.status !== undefined && data.status !== activity.status) {
-      if (activity.status === 'PLANNED') {
-        patch.queueOrder = null;
-      } else if (data.status === 'PLANNED') {
-        patch.queueOrder = await appendQueueOrder(user.id, activity.category as DbCategory);
-      }
-    }
-
-    // 5.5: finishing or starting a show records its season count (this also
-    // clears a "New season" badge). Tiers are untouched.
-    if (recordsSeenSeasons(activity.category, activity.status as Status, data.status)) {
-      patch.seenSeasonCount = await seenSeasonCountNow(activity.tvShowId, await userToday(user.id));
-    }
-
-    const events = eventsForUpdate(
-      { userId: user.id, activityId: id },
-      { status: activity.status, rating: activity.rating },
-      { status: patch.status, rating: patch.rating },
-    );
-    // The diary (3.1): finishes, score changes and the end of a repeat run.
-    const diaryChange = { status: patch.status, rating: patch.rating };
-    const diaryPrefs = touchesDiary(activity, diaryChange) ? await getPrefs(user.id) : null;
-    const { diaryEntryId } = await prisma.$transaction(async (tx) => {
-      await tx.userMediaActivity.update({ where: { id }, data: patch as any });
-      await recordEvents(tx, events);
-      return diaryPrefs ? applyDiaryForUpdate(tx, activity, diaryChange, diaryPrefs) : { diaryEntryId: undefined };
-    });
-    // 8.2: after the commit, mirror a status or score change to AniList.
-    if (patch.status !== undefined || patch.rating !== undefined) {
-      queueAniListPush(user.id, id, activity.category);
-      // A new score or status can give a recommendation its verdict (never throws).
-      await settleSafely(() => settleRecommendationsForActivity(user.id, activity));
-    }
-
-    const slug = slugForDbCategory(activity.category as DbCategory);
+    const res = await updateActivityForUser(user.id, id, data);
+    if (!res.ok) return res;
+    const slug = slugForDbCategory(res.category);
     if (slug) revalidateCategory(slug);
-    // Undo deletes exactly the diary entry this finish wrote.
-    return { ok: true, previous: { ...stateOf(activity), ...(diaryEntryId ? { diaryEntryId } : {}) } };
+    return { ok: true, previous: res.previous };
   } catch (err) {
     const error = publicError(err, 'Failed to update item.');
     return { ok: false, error };
