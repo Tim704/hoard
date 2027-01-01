@@ -27,7 +27,7 @@ const KIND_LABEL: Record<PushKind, string> = {
   backup: 'Backup problems',
   sync: 'Sync errors',
   'list-shared': 'Lists shared with you',
-  lastfm: 'Albums Last.fm says you played',
+  lastfm: 'Albums your listening history says you played',
   friends: 'From friends',
 };
 

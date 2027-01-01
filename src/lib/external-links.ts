@@ -9,7 +9,7 @@ import type { Prisma } from '@prisma/client';
 
 import { prisma } from '@/lib/prisma';
 
-export const PROVIDERS = ['anilist', 'steam', 'lastfm', 'trakt'] as const;
+export const PROVIDERS = ['anilist', 'steam', 'lastfm', 'listenbrainz', 'trakt'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 export interface LinkRow {

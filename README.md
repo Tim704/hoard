@@ -45,7 +45,7 @@ A short tour; [`FEATURES.md`](FEATURES.md) describes everything in detail.
   250 films and more), saved views, read-only share links, and opt-in compare, watch
   together and an activity feed between users of the same Hoard.
 - **Your data:** CSV, full JSON and Markdown (Obsidian) exports, a read-only token API
-  ([`docs/API.md`](docs/API.md)), Steam / AniList / Last.fm accounts, nightly backups.
+  ([`docs/API.md`](docs/API.md)), Steam / AniList / ListenBrainz / Last.fm accounts, nightly backups.
 - **Multi-user and private:** cookie sessions, bcrypt-hashed passwords; everyone's hoard
   is their own unless they opt in to sharing. Installable as an app on phones.
 
@@ -239,7 +239,7 @@ each job at its time in the server's `TZ`:
 | `metadata`      | 03:30         | Refreshes title details older than 30 days (up to 1000 a night) |
 | `new-seasons`   | 04:00         | Refreshes shows you watch, finds new seasons, caches sequels    |
 | `steam`         | 04:30         | Updates Steam playtime of linked accounts                       |
-| `lastfm`        | 05:00         | Suggests "Mark as Listened?" from Last.fm plays (300 a night)   |
+| `lastfm`        | 05:00         | Suggests "Mark as Listened?" from ListenBrainz plays (free) and Last.fm plays (300 a night) |
 | `anilist-sync`  | 05:30         | Pulls the AniList lists of users with an AniList username       |
 | `taste-profile` | Sundays 05:45 | Rebuilds every user's taste profile                             |
 | `recommendations` | 05:50       | Sends verdicts on recommendations scored through imports/sync   |
@@ -248,9 +248,9 @@ each job at its time in the server's `TZ`:
 | `backup-watch`  | 09:00         | Warns the owner if the newest backup is over 26 h old           |
 
 The times live in [`src/lib/jobs/times.ts`](src/lib/jobs/times.ts). A job whose key is
-missing does nothing (`steam` without `STEAM_API_KEY`, `lastfm` without `LASTFM_API_KEY`)
+missing does nothing (`steam` without `STEAM_API_KEY`, the Last.fm half of `lastfm` without `LASTFM_API_KEY`)
 or skips that provider (`metadata` and `new-seasons` without TMDB or IGDB keys),
-and records a normal run. Users can sync their own Steam, Last.fm and AniList accounts
+and records a normal run. Users can sync their own Steam, ListenBrainz, Last.fm and AniList accounts
 at any time from Settings → Accounts.
 
 - A run missed while the server was down runs **once** on the next start, not
@@ -437,7 +437,7 @@ Around it:
   (+ items), `SavedView` and `Goal`.
 - **Per user:** `User.prefs` (a JSON column validated by `src/lib/prefs.ts`),
   `TasteProfile`, `Notification`, `ShareLink`, `ApiToken` (SHA-256 hashes only) and
-  `ExternalLink` (Steam, Last.fm and AniList accounts; tokens encrypted).
+  `ExternalLink` (Steam, ListenBrainz, Last.fm and AniList accounts; tokens encrypted).
   `User.prefs` display fields: `layout` (classic | minimal | organised | fresh),
   `titleView` (popup | page), `dashboard` ({order, hidden}).
 - **System:** `JobRun` (scheduler state).

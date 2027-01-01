@@ -160,13 +160,13 @@ export async function getOwnedTitleRef(id: string): Promise<{ id: string; catego
   return row && cat ? { id: row.id, category: cat.slug } : null;
 }
 
-/** 8.3: flag the albums Last.fm suggests marking as listened. */
+/** 8.3: flag the albums Last.fm or ListenBrainz suggest marking as listened. */
 async function markListenSuggestions(userId: string, out: ActivityWithMedia[]): Promise<void> {
-  const link = await prisma.externalLink.findUnique({
-    where: { userId_provider: { userId, provider: 'lastfm' } },
+  const links = await prisma.externalLink.findMany({
+    where: { userId, provider: { in: ['lastfm', 'listenbrainz'] } },
     select: { data: true },
   });
-  const ids = new Set(suggestedIds(link?.data));
+  const ids = new Set(links.flatMap((l) => suggestedIds(l.data)));
   if (!ids.size) return;
   for (const a of out) if (ids.has(a.id) && (a.status === 'PLANNED' || a.status === 'CONSUMING')) a.listenSuggested = true;
 }

@@ -22,10 +22,13 @@ import { Separator } from '@/components/ui/separator';
 import { settle } from '@/lib/action-result';
 import {
   checkLastfmNow,
+  checkListenBrainzNow,
   connectLastfm,
+  connectListenBrainz,
   connectSteam,
   disconnectAniList,
   disconnectLastfm,
+  disconnectListenBrainz,
   disconnectSteam,
   setAniListUser,
   startAniListConnect,
@@ -39,6 +42,7 @@ import { settingsHref } from '@/lib/settings-nav';
 export interface AccountsProps {
   steam: { configured: boolean; link: PublicLink | null; owner: boolean };
   lastfm: { configured: boolean; link: PublicLink | null; owner: boolean };
+  listenbrainz: { link: PublicLink | null };
   anilist: {
     username: string | null;
     link: PublicLink | null;
@@ -57,7 +61,7 @@ const OAUTH_MESSAGES: Record<string, { ok: boolean; text: string }> = {
   'signed-out': { ok: false, text: 'Sign in, then connect AniList again.' },
 };
 
-export function SettingsAccounts({ steam, lastfm, anilist }: AccountsProps) {
+export function SettingsAccounts({ steam, lastfm, listenbrainz, anilist }: AccountsProps) {
   const router = useRouter();
   const params = useSearchParams();
 
@@ -81,6 +85,8 @@ export function SettingsAccounts({ steam, lastfm, anilist }: AccountsProps) {
         <SteamSection {...steam} />
         <Separator />
         <LastfmSection {...lastfm} />
+        <Separator />
+        <ListenBrainzSection {...listenbrainz} />
         <Separator />
         <AniListSection {...anilist} />
       </CardContent>
@@ -277,7 +283,7 @@ function LastfmSection({ configured, link: initial, owner }: AccountsProps['last
       </p>
       {!configured ? (
         <Missing>
-          Last.fm isn&apos;t set up on this Hoard yet.{owner && ' Add a Last.fm API key as LASTFM_API_KEY on the server.'}
+          Last.fm isn&apos;t set up on this Hoard yet.{owner && ' Add a Last.fm API key as LASTFM_API_KEY on the server (Last.fm needs a Pro subscription for it).'} ListenBrainz below works without one.
         </Missing>
       ) : link ? (
         <div className="space-y-2">
@@ -299,6 +305,72 @@ function LastfmSection({ configured, link: initial, owner }: AccountsProps['last
         </div>
       ) : (
         <AccountForm label="Last.fm username" placeholder="Last.fm username" disabled={pending} pending={pending} action="Link" onSubmit={connect} />
+      )}
+    </section>
+  );
+}
+
+// ── ListenBrainz ───────────────────────────────────────────────────────────
+
+function ListenBrainzSection({ link: initial }: AccountsProps['listenbrainz']) {
+  const [link, setLink] = useState(initial);
+  const [pending, start] = useTransition();
+
+  const connect = (name: string) =>
+    start(async () => {
+      const res = await settle(connectListenBrainz(name));
+      if (res.ok && res.account) {
+        setLink(res.account);
+        toast.success(`ListenBrainz linked: ${res.account.accountId}.`);
+      } else toast.error(res.error ?? 'Could not link ListenBrainz.');
+    });
+  const disconnect = () =>
+    start(async () => {
+      const res = await settle(disconnectListenBrainz());
+      if (res.ok) {
+        setLink(null);
+        toast.success('ListenBrainz unlinked.');
+      } else toast.error(res.error ?? 'Could not unlink ListenBrainz.');
+    });
+  const check = () =>
+    start(async () => {
+      const res = await settle(checkListenBrainzNow());
+      if (res.ok) {
+        toast.success(
+          res.suggested
+            ? `${res.suggested} album${res.suggested === 1 ? '' : 's'} to mark as listened, see Music.`
+            : `Checked ${res.checked ?? 0} album${res.checked === 1 ? '' : 's'}; nothing new to suggest.`,
+        );
+      } else toast.error(res.error ?? 'ListenBrainz check failed.');
+    });
+
+  return (
+    <section className="space-y-2" aria-labelledby="acc-listenbrainz">
+      <h3 id="acc-listenbrainz" className="text-sm font-semibold">ListenBrainz</h3>
+      <p className="text-sm text-muted-foreground">
+        The free alternative to Last.fm. Each night your Planned and Ongoing albums are checked against your listens
+        (your profile must be public). Once you&apos;ve played 80 % of an album&apos;s tracks, Hoard suggests
+        &quot;Mark as Listened?&quot;. It never changes anything by itself.
+      </p>
+      {link ? (
+        <div className="space-y-2">
+          <p className="text-sm">
+            Linked to <span className="font-medium">{link.accountId}</span>
+          </p>
+          <SyncState link={link} />
+          <div data-actions="" className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <Button size="sm" variant="outline" onClick={check} disabled={pending} className="w-full sm:w-auto">
+              <RefreshCw className="mr-2 h-4 w-4" aria-hidden />
+              Check now
+            </Button>
+            <Button size="sm" variant="outline" onClick={disconnect} disabled={pending} className="w-full sm:w-auto">
+              <Link2Off className="mr-2 h-4 w-4" aria-hidden />
+              Unlink
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <AccountForm label="ListenBrainz username" placeholder="ListenBrainz username" disabled={pending} pending={pending} action="Link" onSubmit={connect} />
       )}
     </section>
   );

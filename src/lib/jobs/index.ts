@@ -7,6 +7,7 @@
 import { runAniListSync } from '@/lib/anilist-sync-server';
 import { runBackupWatch } from '@/lib/jobs/backup-watch';
 import { runLastfm } from '@/lib/jobs/lastfm';
+import { runListenBrainz } from '@/lib/jobs/listenbrainz';
 import { runMetadata } from '@/lib/jobs/metadata';
 import { runMigrations } from '@/lib/jobs/migration';
 import { runAiring, runNewSeasons } from '@/lib/jobs/new-seasons';
@@ -50,7 +51,9 @@ registerJob({
   name: 'lastfm',
   at: JOB_TIMES.lastfm,
   run: async () => {
+    // Both "Mark as Listened?" sources: Last.fm (needs a key) and ListenBrainz (free).
     await runLastfm();
+    await runListenBrainz();
   },
 });
 registerJob({

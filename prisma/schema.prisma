@@ -789,7 +789,7 @@ model TasteProfile {
 model ExternalLink {
   id        String   @id @default(cuid())
   userId    String
-  provider  String // anilist|steam|lastfm|trakt
+  provider  String // anilist|steam|lastfm|listenbrainz|trakt
   accountId String
   token     String?
   data      Json?

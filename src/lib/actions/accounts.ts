@@ -12,6 +12,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { prisma } from '@/lib/prisma';
+import { listenBrainzUserExists, validListenBrainzUser } from '@/lib/apis/listenbrainz';
 import { fetchLastfmUser, lastfmConfigured } from '@/lib/apis/music';
 import { getOwnedGames, playerSummary, resolveVanity, STEAM_NOT_CONFIGURED, steamConfigured } from '@/lib/apis/steam';
 import { authorizeUrl } from '@/lib/anilist-sync';
@@ -32,6 +33,7 @@ import { validAniListUser } from '@/lib/import/sources/anilist';
 import { sameAniListName } from '@/lib/anilist-sync';
 import { MAX_IMPORT_ROWS, type ImportRow } from '@/lib/import/types';
 import { checkLastfmForUser } from '@/lib/jobs/lastfm';
+import { checkListenBrainzForUser } from '@/lib/jobs/listenbrainz';
 import { syncSteamForUser } from '@/lib/jobs/steam';
 import { suggestedIds } from '@/lib/lastfm-suggest';
 import { oauthStates } from '@/lib/oauth-state';
@@ -211,6 +213,58 @@ export async function checkLastfmNow(): Promise<ActionResult & { suggested?: num
   }
 }
 
+// ── ListenBrainz (8.3, the free source of play counts) ─────────────────────
+
+export async function connectListenBrainz(username: string): Promise<LinkResult> {
+  try {
+    const user = await requireUser();
+    const name = typeof username === 'string' ? username.trim() : '';
+    if (!validListenBrainzUser(name)) return { ok: false, error: 'That is not a ListenBrainz username.' };
+    const limited = rate(`connect:listenbrainz:${user.id}`, CONNECT_LIMITS);
+    if (limited) return { ok: false, error: limited };
+    if (!(await listenBrainzUserExists(name))) return { ok: false, error: `ListenBrainz has no user called "${name}".` };
+    await saveLink(user.id, 'listenbrainz', { accountId: name, data: {} });
+    revalidateSettings();
+    return { ok: true, account: publicLink(await getLink(user.id, 'listenbrainz')) };
+  } catch (err) {
+    return { ok: false, error: fail(err, 'Could not link that ListenBrainz account.') };
+  }
+}
+
+export async function disconnectListenBrainz(): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    await deleteLink(user.id, 'listenbrainz');
+    revalidateSettings();
+    revalidatePath('/music');
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: fail(err, 'Could not unlink ListenBrainz.') };
+  }
+}
+
+export async function checkListenBrainzNow(): Promise<ActionResult & { suggested?: number; checked?: number }> {
+  try {
+    const user = await requireUser();
+    const link = await getLink(user.id, 'listenbrainz');
+    if (!link) return { ok: false, error: 'Link your ListenBrainz account first.' };
+    const limited = rate(`sync:listenbrainz:${user.id}`, SYNC_NOW_LIMITS);
+    if (limited) return { ok: false, error: limited };
+    try {
+      const res = await checkListenBrainzForUser(user.id, link.accountId, linkData(link));
+      await recordSync(user.id, 'listenbrainz', null);
+      revalidatePath('/music');
+      return { ok: true, ...res };
+    } catch (err) {
+      const message = fail(err, 'ListenBrainz check failed.');
+      await recordSync(user.id, 'listenbrainz', message);
+      return { ok: false, error: message };
+    }
+  } catch (err) {
+    return { ok: false, error: fail(err, 'ListenBrainz check failed.') };
+  }
+}
+
 /**
  * Clear an album's "Mark as Listened?" badge: after marking it (`dismiss`
  * false) or when the user says no (`dismiss` true: never suggested again).
@@ -220,15 +274,18 @@ export async function clearListenSuggestion(activityId: string, dismiss: boolean
     const user = await requireUser();
     const id = typeof activityId === 'string' ? activityId.slice(0, 64) : '';
     if (!id) return { ok: false, error: 'Not found.' };
-    await patchLinkData(user.id, 'lastfm', (d) => {
-      const suggested = suggestedIds(d).filter((x) => x !== id);
-      const dismissed = suggestedIds({ suggested: d.dismissed });
-      return {
-        ...d,
-        suggested,
-        ...(dismiss ? { dismissed: [...dismissed.filter((x) => x !== id), id].slice(-500) } : {}),
-      };
-    });
+    // Either source may have suggested it; a missing link is left alone.
+    for (const provider of ['lastfm', 'listenbrainz'] as const) {
+      await patchLinkData(user.id, provider, (d) => {
+        const suggested = suggestedIds(d).filter((x) => x !== id);
+        const dismissed = suggestedIds({ suggested: d.dismissed });
+        return {
+          ...d,
+          suggested,
+          ...(dismiss ? { dismissed: [...dismissed.filter((x) => x !== id), id].slice(-500) } : {}),
+        };
+      });
+    }
     revalidatePath('/music');
     return { ok: true };
   } catch (err) {

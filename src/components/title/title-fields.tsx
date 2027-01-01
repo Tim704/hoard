@@ -179,7 +179,7 @@ export function NewSeasonNotice({ activityId, season }: { activityId: string; se
 }
 
 /**
- * 8.3: Last.fm says this album was played to 80 % of its tracks. One click
+ * 8.3: Last.fm or ListenBrainz says this album was played to 80 % of its tracks. One click
  * marks it Listened; "Not now" stops suggesting it. Never automatic.
  */
 export function ListenSuggestion({ activityId, onDone }: { activityId: string; onDone: () => void }) {
@@ -203,7 +203,7 @@ export function ListenSuggestion({ activityId, onDone }: { activityId: string; o
   }
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-sm">
-      <span className="min-w-0 flex-1">Last.fm says you&apos;ve played most of this album. Mark as Listened?</span>
+      <span className="min-w-0 flex-1">Your listening history says you&apos;ve played most of this album. Mark as Listened?</span>
       <Button type="button" size="sm" disabled={busy} onClick={() => void act(true)}>
         Mark as Listened
       </Button>

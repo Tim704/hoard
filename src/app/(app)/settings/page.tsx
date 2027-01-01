@@ -68,15 +68,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
 }
 
 async function AccountsTab({ userId, prefs, owner }: { userId: string; prefs: Prefs; owner: boolean }) {
-  const [steamLink, lastfmLink, anilistLink] = await Promise.all([
+  const [steamLink, lastfmLink, listenbrainzLink, anilistLink] = await Promise.all([
     getLink(userId, 'steam'),
     getLink(userId, 'lastfm'),
+    getLink(userId, 'listenbrainz'),
     getLink(userId, 'anilist'),
   ]);
   return (
     <SettingsAccounts
       steam={{ configured: steamConfigured(), link: publicLink(steamLink), owner }}
       lastfm={{ configured: lastfmConfigured(), link: publicLink(lastfmLink), owner }}
+      listenbrainz={{ link: publicLink(listenbrainzLink) }}
       anilist={{
         username: prefs.anilistUser,
         link: publicLink(anilistLink),

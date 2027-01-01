@@ -41,7 +41,7 @@ export function pickCardBadge(a: BadgeSubject, today: string | null): CardBadge 
     if (label) return { kind: 'countdown', label, title: `Out ${label}` };
   }
   if (showsListenBadge(a)) {
-    return { kind: 'listen', label: 'Mark as Listened?', title: "Last.fm says you've played most of this album" };
+    return { kind: 'listen', label: 'Mark as Listened?', title: "Your listening history says you've played most of this album" };
   }
   if (a.status === 'CONSUMING' && a.progress != null && tracksProgress(a.category)) {
     const total = progressTotal(a);
